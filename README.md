@@ -11,7 +11,13 @@ A mobile-friendly, Duolingo-style web app for learning the **Bisaya (Cebuano)** 
   - Meaning, Reverse, and Listening multiple-choice exercises
   - Tactile Pair-Matching games
   - Speaking & Recording exercises (re-queues missed items gently)
-- **Spoken Audio (Web Speech API)**: Smart voice selection preferring Cebuano (`ceb`), Filipino/Tagalog (`fil`/`tl`), and Malay/Indonesian (`id`/`ms`) voices, plus a **Slow (0.65x)** turtle button and a voice selector in **Profile**.
+- **Stored MP3 Pronunciation Audio**: 101 pre-generated MP3 clips (`public/audio/words/*.mp3` and `public/audio/examples/*.mp3`) synthesized with Microsoft Edge Neural TTS (`fil-PH-BlessicaNeural`, Philippine voice) with pitch-preserved **Slow (0.7x)** playback and automatic Web Speech API fallback for unrecorded text. Regenerate or expand using `scripts/generate_audio.py`:
+  ```bash
+  pip install edge-tts
+  python scripts/generate_audio.py
+  # Switch to male voice:
+  python scripts/generate_audio.py --voice fil-PH-AngeloNeural --force
+  ```
 - **In-Browser Voice Recording & Playback**: Record yourself using `MediaRecorder`, see a live audio level meter, play back your voice alongside the target word, and retry — stays private in your browser (never uploaded).
 - **Guest Mode + Gmail Sign-In Ready**: Progress persists automatically in `localStorage` via `src/lib/storage.ts`, with a clean auth boundary in `src/lib/auth.ts` ready to wire up Google OAuth (Supabase or Auth.js + Postgres).
 

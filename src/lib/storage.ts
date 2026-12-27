@@ -24,7 +24,7 @@ export function createInitialProgress(): UserProgress {
     wordMastery: {},
     voiceSettings: {
       preferredVoiceURI: null,
-      rate: 0.95,
+      rate: 1.0,
       soundEffects: true,
     },
     onboardingDismissed: false,

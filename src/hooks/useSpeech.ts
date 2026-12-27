@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import audioMapJson from "@/data/audioMap.json";
+
+const AUDIO_MAP: Record<string, string> = audioMapJson;
 
 export interface UseSpeechOptions {
   preferredVoiceURI?: string | null;
@@ -29,6 +32,11 @@ function pickBestVoice(
   return voices.find((v) => v.lang.toLowerCase().startsWith("en")) ?? voices[0];
 }
 
+export function getClipUrl(text: string): string | null {
+  const key = text.trim().toLowerCase();
+  return AUDIO_MAP[key] ?? null;
+}
+
 export function getVoiceQualityLabel(voice: SpeechSynthesisVoice | null): string {
   if (!voice) return "Default device voice";
   const lang = voice.lang.toLowerCase();
@@ -41,14 +49,17 @@ export function getVoiceQualityLabel(voice: SpeechSynthesisVoice | null): string
 }
 
 export function useSpeech(options: UseSpeechOptions = {}) {
-  const { preferredVoiceURI = null, defaultRate = 0.95 } = options;
+  const { preferredVoiceURI = null, defaultRate = 1.0 } = options;
   const [supported, setSupported] = useState(true);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [speakingText, setSpeakingText] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setSupported(false);
+    if (typeof window === "undefined") return;
+    if (!("speechSynthesis" in window)) {
+      // MP3 clips still work even without Web Speech API
+      setSupported(true);
       return;
     }
 
@@ -67,15 +78,21 @@ export function useSpeech(options: UseSpeechOptions = {}) {
   const activeVoice = pickBestVoice(voices, preferredVoiceURI);
 
   const stop = useCallback(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
     setSpeakingText(null);
   }, []);
 
-  const speak = useCallback(
-    (text: string, customRate?: number) => {
+  const speakWithWebSpeech = useCallback(
+    (text: string, rate: number) => {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
         setSupported(false);
+        setSpeakingText(null);
         return;
       }
       window.speechSynthesis.cancel();
@@ -87,7 +104,7 @@ export function useSpeech(options: UseSpeechOptions = {}) {
       } else {
         utterance.lang = "fil-PH";
       }
-      utterance.rate = customRate ?? defaultRate;
+      utterance.rate = rate;
       utterance.pitch = 1.0;
 
       utterance.onstart = () => setSpeakingText(text);
@@ -97,14 +114,82 @@ export function useSpeech(options: UseSpeechOptions = {}) {
       setSpeakingText(text);
       window.speechSynthesis.speak(utterance);
     },
-    [voices, preferredVoiceURI, defaultRate]
+    [voices, preferredVoiceURI]
   );
+
+  const speak = useCallback(
+    (text: string, customRate?: number) => {
+      if (typeof window === "undefined") return;
+
+      const rate = customRate ?? defaultRate;
+      const clipUrl = getClipUrl(text);
+
+      // Stop any active playback before starting new clip
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      if (clipUrl) {
+        const audio = audioRef.current ?? new Audio();
+        audioRef.current = audio;
+
+        // Preserve natural pitch when playing slower (turtle button)
+        const pitchAudio = audio as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+          mozPreservesPitch?: boolean;
+        };
+        audio.src = clipUrl;
+        audio.preload = "auto";
+        if ("preservesPitch" in pitchAudio) pitchAudio.preservesPitch = true;
+        if ("webkitPreservesPitch" in pitchAudio)
+          pitchAudio.webkitPreservesPitch = true;
+        if ("mozPreservesPitch" in pitchAudio)
+          pitchAudio.mozPreservesPitch = true;
+        audio.playbackRate = Math.min(2.0, Math.max(0.5, rate));
+
+        audio.onended = () => setSpeakingText(null);
+        audio.onerror = () => {
+          setSpeakingText(null);
+        };
+
+        setSpeakingText(text);
+        audio.play().catch(() => {
+          // Autoplay blocked before first tap on some mobile browsers — fail silently
+          setSpeakingText(null);
+        });
+        return;
+      }
+
+      // Fallback to browser Web Speech API only when no stored MP3 exists
+      speakWithWebSpeech(text, rate);
+    },
+    [defaultRate, speakWithWebSpeech]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   return {
     supported,
+    clipCount: Object.keys(AUDIO_MAP).length,
     voices,
     activeVoice,
-    voiceQualityLabel: getVoiceQualityLabel(activeVoice),
+    voiceQualityLabel: "Stored MP3s (Philippine Neural Voice — Blessica)",
+    fallbackVoiceLabel: getVoiceQualityLabel(activeVoice),
+    hasClip: (text: string) => Boolean(getClipUrl(text)),
     speakingText,
     speak,
     stop,

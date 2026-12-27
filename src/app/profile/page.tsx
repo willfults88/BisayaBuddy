@@ -147,7 +147,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Spoken Audio (Web Speech API) Settings */}
+        {/* Spoken Audio (Stored MP3s + Fallback) Settings */}
         <section className="rounded-3xl bg-white border-2 border-slate-200 p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -155,7 +155,7 @@ export default function ProfilePage() {
                 Spoken Word Audio
               </h2>
               <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                Uses your device&apos;s built-in Web Speech API. Most devices lack a dedicated Cebuano voice, so we automatically prefer Filipino/Tagalog or Malay-family voices when installed.
+                Playing <strong className="text-emerald-700">{speech.clipCount} stored MP3 clips</strong> generated with Microsoft&apos;s Philippine neural voice (<em>fil-PH-BlessicaNeural</em>). Note: it&apos;s a Filipino voice (closest neural match to Cebuano)—any future word without an MP3 falls back to your browser voice.
               </p>
             </div>
             <TactileButton
@@ -170,7 +170,7 @@ export default function ProfilePage() {
           <div className="space-y-3">
             <label className="block">
               <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                Voice Selection
+                Fallback Browser Voice (for unrecorded text)
               </span>
               <select
                 value={progress.voiceSettings.preferredVoiceURI ?? ""}
@@ -182,7 +182,7 @@ export default function ProfilePage() {
                 className="mt-1.5 w-full h-11 px-3 rounded-xl bg-slate-50 border-2 border-slate-200 text-sm font-bold text-slate-800 focus:outline-none focus:border-sky-500 cursor-pointer"
               >
                 <option value="">
-                  Auto-select best ({speech.voiceQualityLabel})
+                  Auto-select best ({speech.fallbackVoiceLabel})
                 </option>
                 {speech.voices.map((v) => (
                   <option key={v.voiceURI} value={v.voiceURI}>

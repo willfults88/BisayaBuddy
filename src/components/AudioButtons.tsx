@@ -50,9 +50,9 @@ export function AudioButtons({
       {showSlow ? (
         <button
           type="button"
-          onClick={() => speech.speak(text, 0.65)}
+          onClick={() => speech.speak(text, 0.7)}
           aria-label={`Listen slowly to ${text}`}
-          title="Play slowly (0.65x)"
+          title="Play slowly (0.7x)"
           className={[
             "inline-flex items-center justify-center gap-1.5 font-extrabold bg-sky-50 text-sky-700 border-sky-200 border-t border-x hover:bg-sky-100 transition-all cursor-pointer select-none",
             btnSize,

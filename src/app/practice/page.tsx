@@ -187,13 +187,13 @@ export default function PracticePage() {
 
           <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3 text-xs font-semibold text-sky-900 flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>Active voice:</strong> {speech.voiceQualityLabel}
+              <strong>Audio:</strong> {speech.voiceQualityLabel}
             </span>
             <a
               href="/profile"
               className="font-extrabold underline text-sky-700"
             >
-              Change voice
+              Audio settings
             </a>
           </div>
         </section>
