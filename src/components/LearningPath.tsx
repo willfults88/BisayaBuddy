@@ -113,9 +113,16 @@ function LessonIcon({ icon }: { icon: LessonMeta["icon"] }) {
 }
 
 export function LearningPath() {
-  const { progress, hydrated, displayStreak, openSignInModal } = useApp();
+  const {
+    progress,
+    hydrated,
+    displayStreak,
+    syncStatus,
+    openSignInModal,
+  } = useApp();
   const [openGuideId, setOpenGuideId] = useState<string | null>(null);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const isSignedIn = hydrated && progress.user.provider === "google";
 
   const completedLessons = hydrated ? progress.completedLessons : {};
   const completedCount = Object.keys(completedLessons).length;
@@ -512,13 +519,21 @@ export function LearningPath() {
             </Link>
           </div>
 
-          {/* Guest Sync Reminder */}
+          {/* Sync Status Card */}
           <div className="rounded-3xl bg-sky-50 border-2 border-sky-200 p-5 space-y-2.5">
             <h3 className="text-sm font-black text-sky-900">
-              Save your progress
+              {isSignedIn
+                ? syncStatus === "syncing"
+                  ? "Syncing progress…"
+                  : syncStatus === "error"
+                  ? "Cloud sync paused"
+                  : "Backed up with Gmail"
+                : "Save your progress"}
             </h3>
             <p className="text-xs font-semibold text-sky-800/80 leading-relaxed">
-              Currently saved locally on this device. Gmail sign-in is ready to wire in next.
+              {isSignedIn
+                ? "Your XP, streak, and mastered words sync automatically across devices."
+                : "Sign in with Gmail to back up your streak and words across devices."}
             </p>
             <TactileButton
               fullWidth
@@ -526,7 +541,7 @@ export function LearningPath() {
               variant="secondary"
               onClick={openSignInModal}
             >
-              Gmail Sync Status
+              {isSignedIn ? "Manage Account" : "Sign in with Gmail"}
             </TactileButton>
           </div>
         </aside>

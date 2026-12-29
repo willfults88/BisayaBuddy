@@ -31,7 +31,10 @@ DEFAULT_VOICE = "fil-PH-BlessicaNeural"
 
 # Optional spoken-text overrides for words where TTS reads spelling awkwardly.
 # Key = word id, Value = TTS-friendly phonetic text.
-WORD_TTS_OVERRIDES: dict[str, str] = {}
+WORD_TTS_OVERRIDES: dict[str, str] = {
+    "oo": "oh-oh",
+    "ug": "oog",
+}
 
 EXTRA_PHRASES: dict[str, str] = {
     "profile-test": "Maayong buntag! Kumusta ka?",

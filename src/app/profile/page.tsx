@@ -27,13 +27,18 @@ export default function ProfilePage() {
     progress,
     hydrated,
     displayStreak,
+    syncStatus,
+    isSupabaseConfigured,
     openSignInModal,
+    signOut,
     updateDailyGoal,
     updateVoiceSettings,
     resetAllProgress,
     speech,
   } = useApp();
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const isSignedIn = hydrated && progress.user.provider === "google";
 
   const completedCount = hydrated
     ? Object.keys(progress.completedLessons).length
@@ -54,23 +59,62 @@ export default function ProfilePage() {
         {/* Profile Header */}
         <section className="rounded-3xl bg-white border-2 border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="h-16 w-16 rounded-2xl bg-emerald-500 border-b-4 border-emerald-600 flex items-center justify-center text-white text-2xl font-black shrink-0">
-              {(hydrated ? progress.user.name : "B").charAt(0).toUpperCase()}
-            </div>
+            {isSignedIn && progress.user.avatarUrl ? (
+              <img
+                src={progress.user.avatarUrl}
+                alt={progress.user.name}
+                className="h-16 w-16 rounded-2xl border-2 border-slate-200 object-cover shrink-0"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="h-16 w-16 rounded-2xl bg-emerald-500 border-b-4 border-emerald-600 flex items-center justify-center text-white text-2xl font-black shrink-0">
+                {(hydrated ? progress.user.name : "B").charAt(0).toUpperCase()}
+              </div>
+            )}
             <div>
               <h1 className="text-2xl font-black text-slate-900">
                 {hydrated ? progress.user.name : "Bisaya Learner"}
               </h1>
               <p className="text-xs font-bold text-slate-500 flex items-center gap-1.5 mt-0.5">
-                <Cloud className="w-3.5 h-3.5 text-amber-500" />
-                Saved locally in this browser (Guest Mode)
+                <Cloud
+                  className={`w-3.5 h-3.5 ${
+                    isSignedIn
+                      ? syncStatus === "error"
+                        ? "text-rose-500"
+                        : "text-emerald-500"
+                      : "text-amber-500"
+                  }`}
+                />
+                {isSignedIn
+                  ? `${progress.user.email ?? "Google account"} • ${
+                      syncStatus === "syncing"
+                        ? "Syncing…"
+                        : syncStatus === "error"
+                        ? "Sync paused"
+                        : "Synced to cloud"
+                    }`
+                  : isSupabaseConfigured
+                  ? "Guest mode (saved locally)"
+                  : "Saved locally in this browser (Guest Mode)"}
               </p>
             </div>
           </div>
 
-          <TactileButton variant="secondary" size="sm" onClick={openSignInModal}>
-            Sign in with Gmail
-          </TactileButton>
+          <div className="flex items-center gap-2 shrink-0">
+            {isSignedIn ? (
+              <TactileButton variant="secondary" size="sm" onClick={signOut}>
+                Sign out
+              </TactileButton>
+            ) : (
+              <TactileButton
+                variant="secondary"
+                size="sm"
+                onClick={openSignInModal}
+              >
+                Sign in with Gmail
+              </TactileButton>
+            )}
+          </div>
         </section>
 
         {/* Stats Grid */}
@@ -230,22 +274,17 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Gmail Sign-In Roadmap */}
+        {/* Cloud Sync Info */}
         <section className="rounded-3xl bg-sky-50 border-2 border-sky-200 p-5 space-y-2">
           <h2 className="text-base font-black text-sky-900">
-            Ready for Gmail Sign-In & Cloud Sync
+            {isSignedIn
+              ? "Cloud Sync Active (Supabase + RLS)"
+              : "Gmail Sign-In & Cloud Persistence"}
           </h2>
           <p className="text-xs font-semibold text-sky-800/85 leading-relaxed">
-            Progress is cleanly isolated behind{" "}
-            <code className="bg-white px-1.5 py-0.5 rounded font-bold">
-              src/lib/storage.ts
-            </code>{" "}
-            and{" "}
-            <code className="bg-white px-1.5 py-0.5 rounded font-bold">
-              src/lib/auth.ts
-            </code>
-            . When you want cross-device Gmail sign-in on Vercel, we can wire in
-            Supabase Google OAuth or Auth.js + Postgres in one step.
+            {isSignedIn
+              ? "Your XP, streak, completed lessons, and word mastery automatically back up to your private Postgres row protected by Row Level Security. Voice recordings stay locally in your browser."
+              : "Built with Supabase Google OAuth + Postgres Row Level Security (safe for public GitHub repos). Only your publishable URL/key live in browser config—see README.md and supabase/schema.sql to connect your project."}
           </p>
         </section>
 

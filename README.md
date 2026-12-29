@@ -19,7 +19,7 @@ A mobile-friendly, Duolingo-style web app for learning the **Bisaya (Cebuano)** 
   python scripts/generate_audio.py --voice fil-PH-AngeloNeural --force
   ```
 - **In-Browser Voice Recording & Playback**: Record yourself using `MediaRecorder`, see a live audio level meter, play back your voice alongside the target word, and retry — stays private in your browser (never uploaded).
-- **Guest Mode + Gmail Sign-In Ready**: Progress persists automatically in `localStorage` via `src/lib/storage.ts`, with a clean auth boundary in `src/lib/auth.ts` ready to wire up Google OAuth (Supabase or Auth.js + Postgres).
+- **Gmail Sign-In & Cloud Persistence (Supabase + RLS)**: Sign in with Google via Supabase Auth to persist XP, streaks, completed lessons, and word mastery in Postgres. Works immediately in Guest Mode (`localStorage`) when env vars aren't set, and automatically merges guest progress on first sign-in.
 
 ## Run Locally
 
@@ -30,12 +30,36 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-## Deploy to Vercel
+## Enable Gmail Sign-In & Cloud Persistence (Safe for Public GitHub)
 
-Push this repository to GitHub/GitLab/Bitbucket and import it in [Vercel](https://vercel.com/new) — zero extra configuration required.
+This app uses **Supabase Google OAuth + Postgres Row Level Security (RLS)** so **no private secrets ever live in your repo or browser code**. Only the public project URL and publishable/anon key are used in the frontend.
 
-## Next Step: Wiring Gmail (Google) Sign-In
+### 1. Create a free Supabase project & run the SQL schema
+1. Create a project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](./supabase/schema.sql), and click **Run**.
+   - This creates `public.user_progress` and enables **Row Level Security (RLS)** so each signed-in user can only read/write their own row.
 
-1. Choose **Supabase Auth (Google OAuth + Postgres)** or **Auth.js + Neon/Vercel Postgres**.
-2. Add your OAuth credentials as environment variables in Vercel.
-3. Replace the guest persistence calls inside `src/lib/storage.ts` and `src/lib/auth.ts` with authenticated cloud reads/writes (migrating existing `localStorage` progress on first sign-in).
+### 2. Enable Google OAuth
+1. In Google Cloud Console → **APIs & Services → Credentials**, create an **OAuth 2.0 Client ID** (Web application).
+   - Add your **Supabase callback URL** under *Authorized redirect URIs*:
+     `https://<YOUR_PROJECT_REF>.supabase.co/auth/v1/callback`
+2. In Supabase Dashboard → **Authentication → Providers → Google**:
+   - Enable Google and paste your **Client ID** and **Client Secret** (stored safely inside Supabase—never committed to GitHub!).
+3. In Supabase Dashboard → **Authentication → URL Configuration**:
+   - Set **Site URL** to your production Vercel URL (e.g. `https://bisaya-buddy.vercel.app`).
+   - Add **Redirect URLs**:
+     - `http://localhost:3000/auth/callback`
+     - `https://<your-vercel-domain>/auth/callback`
+     - `https://*-<your-vercel-scope>.vercel.app/auth/callback` (optional, for preview deploys)
+
+### 3. Add public env vars locally & on Vercel
+Copy [`.env.example`](./.env.example) to `.env.local` (already gitignored!) and fill in values from **Supabase → Project Settings → API**:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_OR_PUBLISHABLE_KEY
+```
+
+Add those same two variables in **Vercel → Project Settings → Environment Variables**, then redeploy.
+
+> **Security reminder for public repos:** Never commit `.env.local`, your Google OAuth Client Secret, or Supabase's `service_role` / secret key to GitHub.

@@ -96,24 +96,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={openSignInModal}
             className="w-full flex items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 border-b-4 bg-white hover:bg-slate-50 px-3 py-2.5 text-sm font-extrabold text-slate-700 cursor-pointer active:translate-y-[2px] active:border-b-2 transition-all"
           >
-            <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-              <path
-                fill="#EA4335"
-                d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
+            {progress.user.provider === "google" && progress.user.avatarUrl ? (
+              <img
+                src={progress.user.avatarUrl}
+                alt={progress.user.name}
+                className="w-5 h-5 rounded-full object-cover shrink-0"
+                referrerPolicy="no-referrer"
               />
-              <path
-                fill="#4285F4"
-                d="M23 12.3c0-.8-.1-1.5-.2-2.3H12v4.4h6.2c-.3 1.4-1.1 2.7-2.3 3.5l3.6 2.8C21.6 18.7 23 15.8 23 12.3z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.6 7.4C.6 9.3 0 11.4 0 13.5s.6 4.2 1.6 6.1l3.7-2.8z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.2 0 6-1.1 8-2.9l-3.6-2.8c-1.1.7-2.5 1.2-4.4 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21.4 7.4 24 12 24z"
-              />
-            </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#EA4335"
+                  d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M23 12.3c0-.8-.1-1.5-.2-2.3H12v4.4h6.2c-.3 1.4-1.1 2.7-2.3 3.5l3.6 2.8C21.6 18.7 23 15.8 23 12.3z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.6 7.4C.6 9.3 0 11.4 0 13.5s.6 4.2 1.6 6.1l3.7-2.8z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.2 0 6-1.1 8-2.9l-3.6-2.8c-1.1.7-2.5 1.2-4.4 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21.4 7.4 24 12 24z"
+                />
+              </svg>
+            )}
             <span className="truncate">
               {progress.user.provider === "google"
                 ? progress.user.name
