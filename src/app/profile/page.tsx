@@ -199,7 +199,7 @@ export default function ProfilePage() {
                 Spoken Word Audio
               </h2>
               <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                Playing <strong className="text-emerald-700">{speech.clipCount} stored MP3 clips</strong> generated with Microsoft&apos;s Philippine neural voice (<em>fil-PH-BlessicaNeural</em>). Note: it&apos;s a Filipino voice (closest neural match to Cebuano)—any future word without an MP3 falls back to your browser voice.
+                Playing <strong className="text-emerald-700">{speech.clipCount} stored MP3 clips</strong> generated with <strong>{speech.audioMeta.provider}</strong> (<em>{speech.audioMeta.model}</em>, {speech.audioMeta.voiceLabel}) tuned for Cebuano (Bisaya) pronunciation. Any future unrecorded phrase falls back to your browser voice.
               </p>
             </div>
             <TactileButton

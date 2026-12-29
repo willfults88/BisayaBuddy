@@ -1,0 +1,7 @@
+{
+  "provider": "Google Gemini TTS",
+  "model": "gemini-3.8-flash-tts",
+  "voice": "fil-ph-assistant-1",
+  "voiceLabel": "Philippine Female (fil-ph-assistant-1)",
+  "clipCount": 101
+}

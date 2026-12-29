@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import audioMapJson from "@/data/audioMap.json";
+import audioMetaJson from "@/data/audioMeta.json";
 
 const AUDIO_MAP: Record<string, string> = audioMapJson;
+const AUDIO_META = audioMetaJson;
 
 export interface UseSpeechOptions {
   preferredVoiceURI?: string | null;
@@ -185,9 +187,10 @@ export function useSpeech(options: UseSpeechOptions = {}) {
   return {
     supported,
     clipCount: Object.keys(AUDIO_MAP).length,
+    audioMeta: AUDIO_META,
     voices,
     activeVoice,
-    voiceQualityLabel: "Stored MP3s (Philippine Neural Voice — Blessica)",
+    voiceQualityLabel: `Stored MP3s (${AUDIO_META.provider} — ${AUDIO_META.voiceLabel})`,
     fallbackVoiceLabel: getVoiceQualityLabel(activeVoice),
     hasClip: (text: string) => Boolean(getClipUrl(text)),
     speakingText,
