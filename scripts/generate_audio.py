@@ -5,12 +5,15 @@ Defaults to Google Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) via the
 official `google-genai` Interactions API (v1beta), converting the returned
 24 kHz WAV directly to compact MP3 files via ffmpeg (`imageio-ffmpeg` or PATH).
 
+Progress is checkpointed after every clip in `src/data/audioMeta.json` so runs
+can safely stop and resume without regenerating completed Gemini clips.
+
 API Key (local only — NEVER commit `.env.local` to GitHub):
     GEMINI_API_KEY=... in `.env.local`
 
 Usage:
+    python scripts/generate_audio.py                     # Resume / generate missing or non-Gemini clips
     python scripts/generate_audio.py --force             # Regenerate all clips with Gemini
-    python scripts/generate_audio.py                     # Generate only missing/new words
     python scripts/generate_audio.py --only oo ug --force
     python scripts/generate_audio.py --voice fil-ph-assistant-2 --force
     python scripts/generate_audio.py --model gemini-3.8-flash-lite-tts
@@ -25,10 +28,8 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -64,6 +65,10 @@ EXTRA_PHRASES: dict[str, str] = {
 }
 
 
+class DailyQuotaExceededError(RuntimeError):
+    """Raised when the Gemini API reports a daily quota limit."""
+
+
 def find_ffmpeg() -> str:
     """Locate ffmpeg on PATH or via imageio-ffmpeg's bundled binary."""
     system_ffmpeg = shutil.which("ffmpeg")
@@ -95,6 +100,48 @@ def parse_curriculum_words(ts_path: Path) -> list[dict[str, str]]:
         {"id": m.group(1), "word": m.group(2), "exampleBisaya": m.group(3)}
         for m in pattern.finditer(block)
     ]
+
+
+def voice_label_for(voice: str) -> str:
+    if voice == "fil-ph-assistant-1":
+        return "Philippine Female (fil-ph-assistant-1)"
+    if voice == "fil-ph-assistant-2":
+        return "Philippine Male (fil-ph-assistant-2)"
+    return voice
+
+
+def load_existing_meta() -> set[str]:
+    if not AUDIO_META_PATH.exists():
+        return set()
+    try:
+        meta = json.loads(AUDIO_META_PATH.read_text(encoding="utf-8"))
+        clips = meta.get("geminiClips", [])
+        return set(clips) if isinstance(clips, list) else set()
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def write_meta(model: str, voice: str, gemini_clips: set[str]) -> None:
+    total_files = len(list(WORDS_AUDIO_DIR.glob("*.mp3"))) + len(
+        list(EXAMPLES_AUDIO_DIR.glob("*.mp3"))
+    )
+    AUDIO_META_PATH.parent.mkdir(parents=True, exist_ok=True)
+    AUDIO_META_PATH.write_text(
+        json.dumps(
+            {
+                "provider": "Google Gemini TTS",
+                "model": model,
+                "voice": voice,
+                "voiceLabel": voice_label_for(voice),
+                "clipCount": total_files,
+                "geminiClips": sorted(gemini_clips),
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
 
 def convert_wav_to_mp3(
@@ -181,11 +228,21 @@ def synthesize_gemini_clip(
             return out_path.stat().st_size
         except Exception as err:  # noqa: BLE001
             last_err = err
-            msg = str(err).lower()
-            is_rate_limit = "429" in msg or "rate" in msg or "quota" in msg or "resource_exhausted" in msg
-            wait_s = min(30.0, (2.5 ** attempt) if is_rate_limit else (1.5 * attempt))
+            raw_msg = str(err)
+            msg = raw_msg.lower()
+            if "perday" in msg or "per_day" in msg or "requests per day" in msg:
+                raise DailyQuotaExceededError(raw_msg) from err
+
+            is_rate_limit = (
+                "429" in msg
+                or "rate" in msg
+                or "quota" in msg
+                or "resource_exhausted" in msg
+            )
+            wait_s = min(65.0, (18.0 * attempt) if is_rate_limit else (2.5 * attempt))
             print(
-                f"  [retry {attempt}/{max_retries}] {out_path.name}: {type(err).__name__} — waiting {wait_s:.1f}s",
+                f"  [retry {attempt}/{max_retries}] {out_path.name}: "
+                f"{type(err).__name__}: {raw_msg[:180]} — waiting {wait_s:.0f}s",
                 flush=True,
             )
             time.sleep(wait_s)
@@ -202,17 +259,17 @@ def main() -> None:
     parser.add_argument(
         "--delay",
         type=float,
-        default=0.15,
-        help="Delay (seconds) after each API request to stay friendly with rate limits",
+        default=1.0,
+        help="Delay (seconds) after each API request (default 1.0s)",
     )
     parser.add_argument(
-        "--workers",
+        "--timeout-ms",
         type=int,
-        default=4,
-        help="Concurrent TTS requests (default 4)",
+        default=30000,
+        help="Per-request HTTP timeout in milliseconds (default 30000)",
     )
     parser.add_argument(
-        "--force", action="store_true", help="Regenerate existing MP3 clips"
+        "--force", action="store_true", help="Regenerate even already-checkpointed Gemini clips"
     )
     parser.add_argument(
         "--only", nargs="*", help="Only generate specific word IDs (e.g. oo ug)"
@@ -232,8 +289,15 @@ def main() -> None:
     if not entries:
         raise SystemExit("No vocabulary entries parsed from src/data/curriculum.ts")
 
-    client = genai.Client(http_options={"api_version": "v1beta"})
+    client = genai.Client(
+        http_options={
+            "api_version": "v1beta",
+            "timeout": args.timeout_ms,
+            "retry_options": {"attempts": 1},
+        }
+    )
     only_set = set(args.only) if args.only else None
+    gemini_clips = set() if args.force else load_existing_meta()
 
     audio_map: dict[str, str] = {}
     jobs: list[tuple[str, str, str, Path]] = []
@@ -253,58 +317,70 @@ def main() -> None:
             continue
 
         tts_word = WORD_TTS_OVERRIDES.get(word_id, word_text)
-        if args.force or not word_file.exists():
-            jobs.append((f"word:{word_id}", tts_word, WORD_STYLE, word_file))
-        if args.force or not example_file.exists():
-            jobs.append((f"example:{word_id}", example_text, EXAMPLE_STYLE, example_file))
+        word_key = f"words:{word_id}"
+        example_key = f"examples:{word_id}"
+
+        if args.force or not word_file.exists() or word_key not in gemini_clips:
+            jobs.append((word_key, tts_word, WORD_STYLE, word_file))
+        if args.force or not example_file.exists() or example_key not in gemini_clips:
+            jobs.append((example_key, example_text, EXAMPLE_STYLE, example_file))
 
     for slug, phrase in EXTRA_PHRASES.items():
         extra_file = EXAMPLES_AUDIO_DIR / f"{slug}.mp3"
         audio_map[phrase.strip().lower()] = f"/audio/examples/{slug}.mp3"
-        if not only_set and (args.force or not extra_file.exists()):
-            jobs.append((f"extra:{slug}", phrase, EXAMPLE_STYLE, extra_file))
+        extra_key = f"examples:{slug}"
+        if not only_set and (
+            args.force or not extra_file.exists() or extra_key not in gemini_clips
+        ):
+            jobs.append((extra_key, phrase, EXAMPLE_STYLE, extra_file))
 
-    print(
-        f"Parsed {len(entries)} words. Generating {len(jobs)} MP3 clip(s) "
-        f"with {args.model} ({args.voice})...",
-        flush=True,
-    )
-
-    total_jobs = len(jobs)
-    done_count = 0
-
-    def run_job(job: tuple[str, str, str, Path]) -> tuple[str, str, int]:
-        label, text, style, out_path = job
-        size = synthesize_gemini_clip(
-            client=client,
-            text=text,
-            style=style,
-            out_path=out_path,
-            ffmpeg_exe=ffmpeg_exe,
-            model=args.model,
-            voice=args.voice,
-        )
-        if args.delay > 0:
-            time.sleep(args.delay)
-        return label, out_path.name, size
-
-    workers = max(1, min(args.workers, total_jobs or 1))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(run_job, job) for job in jobs]
-        for fut in as_completed(futures):
-            label, fname, size = fut.result()
-            done_count += 1
-            print(
-                f"  [{done_count}/{total_jobs}] {label} -> {fname} ({size / 1024:.1f} KB)",
-                flush=True,
-            )
-
+    # Persist audioMap up front so it's always in sync with curriculum.ts
     AUDIO_MAP_PATH.parent.mkdir(parents=True, exist_ok=True)
     AUDIO_MAP_PATH.write_text(
         json.dumps(audio_map, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
+    total_jobs = len(jobs)
+    print(
+        f"Parsed {len(entries)} words. Generating {total_jobs} MP3 clip(s) "
+        f"with {args.model} ({args.voice}) [{len(gemini_clips)} already checkpointed]...",
+        flush=True,
+    )
+
+    try:
+        for idx, (clip_key, text, style, out_path) in enumerate(jobs, start=1):
+            size = synthesize_gemini_clip(
+                client=client,
+                text=text,
+                style=style,
+                out_path=out_path,
+                ffmpeg_exe=ffmpeg_exe,
+                model=args.model,
+                voice=args.voice,
+            )
+            gemini_clips.add(clip_key)
+            write_meta(args.model, args.voice, gemini_clips)
+            print(
+                f"  [{idx}/{total_jobs}] {clip_key} -> {out_path.name} ({size / 1024:.1f} KB)",
+                flush=True,
+            )
+            if args.delay > 0 and idx < total_jobs:
+                time.sleep(args.delay)
+    except DailyQuotaExceededError as exc:
+        write_meta(args.model, args.voice, gemini_clips)
+        remaining = total_jobs - len(
+            [k for k, _, _, _ in jobs if k in gemini_clips]
+        )
+        print(
+            f"\nDaily Gemini quota reached ({exc}). "
+            f"Checkpointed {len(gemini_clips)} Gemini clips; {remaining} remaining. "
+            "Re-run `python scripts/generate_audio.py` after quota resets (or pass --model gemini-3.8-flash-lite-tts).",
+            flush=True,
+        )
+        return
+
+    write_meta(args.model, args.voice, gemini_clips)
     total_files = len(list(WORDS_AUDIO_DIR.glob("*.mp3"))) + len(
         list(EXAMPLES_AUDIO_DIR.glob("*.mp3"))
     )
@@ -313,34 +389,11 @@ def main() -> None:
         for d in (WORDS_AUDIO_DIR, EXAMPLES_AUDIO_DIR)
         for p in d.glob("*.mp3")
     )
-
-    AUDIO_META_PATH.write_text(
-        json.dumps(
-            {
-                "provider": "Google Gemini TTS",
-                "model": args.model,
-                "voice": args.voice,
-                "voiceLabel": (
-                    "Philippine Female (fil-ph-assistant-1)"
-                    if args.voice == "fil-ph-assistant-1"
-                    else "Philippine Male (fil-ph-assistant-2)"
-                    if args.voice == "fil-ph-assistant-2"
-                    else args.voice
-                ),
-                "clipCount": total_files,
-            },
-            indent=2,
-            ensure_ascii=False,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
     print(
-        f"Done! {total_files} MP3 files stored ({total_bytes / 1024:.1f} KB total).",
+        f"Done! {total_files} MP3 files stored ({total_bytes / 1024:.1f} KB total; "
+        f"{len(gemini_clips)} generated with Gemini).",
         flush=True,
     )
-    print(f"Updated {AUDIO_MAP_PATH.relative_to(ROOT)} and {AUDIO_META_PATH.relative_to(ROOT)}", flush=True)
 
 
 if __name__ == "__main__":
